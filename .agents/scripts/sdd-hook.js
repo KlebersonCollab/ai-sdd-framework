@@ -162,10 +162,55 @@ function handlePreToolUse(payload = {}) {
 }
 
 /**
+ * Detects recurring friction or correction signals in .agents/memory/memory_graph.jsonl
+ * @param {string} [rootDir]
+ * @returns {{ shouldEvolve: boolean, signalCount: number, signals: Array<{ entity: string, observation: string }> }}
+ */
+function detectEvolutionSignals(rootDir = REPO_ROOT) {
+  const memFile = path.join(rootDir, '.agents', 'memory', 'memory_graph.jsonl');
+  if (!fs.existsSync(memFile)) {
+    return { shouldEvolve: false, signalCount: 0, signals: [] };
+  }
+
+  const signals = [];
+  try {
+    const lines = fs.readFileSync(memFile, 'utf8').split('\n').filter(Boolean);
+    for (const line of lines) {
+      try {
+        const rec = JSON.parse(line);
+        if (
+          rec &&
+          rec.type === 'entity' &&
+          (!rec.status || rec.status === 'active') &&
+          Array.isArray(rec.observations)
+        ) {
+          for (const obs of rec.observations) {
+            const text = String(obs || '').trim();
+            if (/^(friction|correction)\s*:/i.test(text)) {
+              signals.push({ entity: String(rec.name || 'unknown'), observation: text });
+            }
+          }
+        }
+      } catch (e) {
+        // skip malformed JSONL line
+      }
+    }
+  } catch (err) {
+    return { shouldEvolve: false, signalCount: 0, signals: [] };
+  }
+
+  return {
+    shouldEvolve: signals.length >= 2,
+    signalCount: signals.length,
+    signals
+  };
+}
+
+/**
  * AC-3 / BR-3: Handles Antigravity Stop event with single-turn anti-loop guardrail
  * @param {object} payload
  * @param {object} [options]
- * @returns {{ decision: string, reason?: string }}
+ * @returns {{ decision: string, reason?: string, evolutionHint?: string }}
  */
 function handleStop(payload = {}, options = {}) {
   const terminationReason = String(payload.terminationReason || 'NO_TOOL_CALL');
@@ -200,6 +245,15 @@ function handleStop(payload = {}, options = {}) {
     return {
       decision: 'continue',
       reason: `⚠️ [SDD STOP GATE] Spec Drift detected in working tree for: ${driftResult.driftingFiles.join(', ')}. Declare these files in .specs/features/<id>/tasks.md or revert orphaned edits before completing the turn.`
+    };
+  }
+
+  const rootDir = options.rootDir || (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || REPO_ROOT;
+  const evo = detectEvolutionSignals(rootDir);
+  if (evo.shouldEvolve) {
+    return {
+      decision: 'allow',
+      evolutionHint: `💡 [SDD EVOLVE] Detected ${evo.signalCount} active friction/correction signal(s) in memory_graph.jsonl. Consider running sdd-evolve to propose skill or knowledge improvements.`
     };
   }
 
@@ -246,6 +300,7 @@ module.exports = {
   PROHIBITED_COMMANDS,
   getActiveMemorySummary,
   getKnowledgeSummary,
+  detectEvolutionSignals,
   handleSessionStart,
   handlePreToolUse,
   handleStop,

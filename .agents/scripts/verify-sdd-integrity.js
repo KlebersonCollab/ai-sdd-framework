@@ -285,6 +285,56 @@ function checkKnowledgeBase() {
   };
 }
 
+/**
+ * Validates canonical structure and YAML frontmatter of all skills under .agents/skills/
+ * @param {string} [skillsDir]
+ * @returns {{ ok: boolean, count: number, errors: Array<string> }}
+ */
+function checkSkills(skillsDir = path.join(REPO_ROOT, '.agents', 'skills')) {
+  const errors = [];
+  if (!fs.existsSync(skillsDir)) {
+    return { ok: true, count: 0, errors };
+  }
+
+  const entries = fs.readdirSync(skillsDir, { withFileTypes: true }).filter(e => e.isDirectory());
+
+  for (const entry of entries) {
+    const dirName = entry.name;
+    const skillMdPath = path.join(skillsDir, dirName, 'SKILL.md');
+    if (!fs.existsSync(skillMdPath)) {
+      errors.push(`Skill "${dirName}" is missing SKILL.md.`);
+      continue;
+    }
+
+    const content = fs.readFileSync(skillMdPath, 'utf8');
+    const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (!fmMatch) {
+      errors.push(`Skill "${dirName}" SKILL.md is missing YAML frontmatter (--- ... ---).`);
+      continue;
+    }
+
+    const fm = fmMatch[1];
+    const nameMatch = fm.match(/^name:\s*(.+)$/m);
+    const descMatch = fm.match(/^description:\s*(.*)$/m);
+
+    const rawName = nameMatch ? nameMatch[1].trim().replace(/^["']|["']$/g, '') : '';
+    const rawDesc = descMatch ? descMatch[1].trim().replace(/^["']|["']$/g, '') : '';
+
+    if (!rawName || rawName !== dirName) {
+      errors.push(`Skill "${dirName}" frontmatter 'name' ("${rawName}") must match directory name "${dirName}".`);
+    }
+    if (!rawDesc) {
+      errors.push(`Skill "${dirName}" frontmatter 'description' must be non-empty.`);
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    count: entries.length,
+    errors
+  };
+}
+
 function runIntegrityAudit(options = {}) {
   const isBootstrap = Boolean(options.bootstrap || (typeof process !== 'undefined' && process.argv && process.argv.includes('--bootstrap')));
 
@@ -362,6 +412,16 @@ function runIntegrityAudit(options = {}) {
     console.log(`✅ [KNOWLEDGE BASE] Base íntegra (${pInfo} | ${apInfo}).`);
   }
 
+  // 7. Skills Frontmatter & Structure Integrity
+  const skillsResult = checkSkills();
+  if (!skillsResult.ok) {
+    console.error('\n❌ Erros de estrutura/frontmatter em .agents/skills/:');
+    skillsResult.errors.forEach(e => console.error(`   - ${e}`));
+    hasErrors = true;
+  } else {
+    console.log(`✅ [SKILLS INTEGRITY] ${skillsResult.count} skill(s) validadas com frontmatter canônico.`);
+  }
+
   if (hasErrors) {
     console.error('\n🚫 [SDD INTEGRITY FAIL] Falha na validação de integridade. Corrija os desvios acima.\n');
     if (!options.silentFail) {
@@ -387,5 +447,6 @@ module.exports = {
   checkMemoryGraph,
   checkCorruptedEscapes,
   checkKnowledgeBase,
+  checkSkills,
   runIntegrityAudit
 };

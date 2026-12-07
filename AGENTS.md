@@ -88,6 +88,7 @@ Use this matrix to route every user request to the appropriate skill:
 | **Symbol & Pattern Lookup** | `search` | `grep_search`, `find_by_name` | Direct file:line references |
 | **Scientific / Algorithmic Papers** | `arxiv` | `read_url_content`, curl | Paper summaries and BibTeX |
 | **Skill Authoring & Extension** | `write-a-skill` | — | `.agents/skills/<skill-name>/SKILL.md` |
+| **Retrospection & Skill Self-Evolution** | `sdd-evolve` | `write-a-skill`, `sdd-memory`, `verify-sdd-integrity.js` | `.agents/skills/`, `.specs/knowledge/`, `memory_graph.jsonl` |
 
 ---
 
@@ -103,6 +104,7 @@ Use this matrix to route every user request to the appropriate skill:
 4. Spec Review     (sdd-spec-review: cold adversarial Goldfish review swarm via run-spec-review.js)
 5. Execution (TDD) (sdd-executor: atomic implementation, SWE-agent ACI & test immutability)
 6. Review & Drift  (sdd-review: run-sdd-review.js + generate-drift-report.js semantic spec-vs-code audit)
+7. Evolve          (sdd-evolve: governed retrospection turning recurring friction into skill/KB improvements)
 ```
 
 ---
@@ -146,6 +148,14 @@ After any implementation activity:
 * **Responsibilities**: Run the unified Review Sensor Gate via `node .agents/scripts/run-sdd-review.js <feature-id>` (or `npm run review <feature-id>`), which automatically executes all sensors (Spec Drift Sensor, Linter, Test Suite, Build, and Semantic Spec Drift Sensor via `generate-drift-report.js` / `npm run drift-report <feature-id>`), audits test diff integrity against assertion tampering, audits each AC against concrete code lines (`file:///...`), audits compliance against `.specs/knowledge/anti-patterns/`, and generates the formal Verification Report with Verdict (`APPROVED` / `REQUESTS CHANGES`).
 * **Reference Standards**: Consult [BDD Guide](.agents/skills/sdd-review/references/bdd-guide.md).
 * **Forbidden**: Approving work without sensor evidence, approving when spec drift is detected, approving code that introduces a documented anti-pattern, or skipping edge-case checks.
+
+---
+
+## Rule 5 — Continuous Evolution & Governed Skill Self-Improvement
+When recurring workflow friction (`friction:` / `correction:` observations >= 2 in `memory_graph.jsonl`), repeated user corrections, or an uncovered 3+ step workflow is detected:
+* **MUST USE**: `skill: sdd-evolve` (supported by `write-a-skill` and `sdd-memory`).
+* **Responsibilities**: Follow the 3-tier autonomy model: autonomously record observations in `memory_graph.jsonl` and `.specs/knowledge/` (Tier 1); propose `SKILL.md` edits or new skills and obtain explicit user approval before writing to `.agents/skills/` (Tier 2); validate all skills via `node .agents/scripts/verify-sdd-integrity.js`.
+* **Forbidden**: Silently modifying `.agents/skills/*/SKILL.md` without user approval, or weakening `AGENTS.md` / `.agents/rules/` (Tier 3 requires explicit authorization and an ADR).
 
 ---
 

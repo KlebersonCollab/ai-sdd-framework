@@ -246,6 +246,16 @@ function main() {
 
   console.log('\n' + result.report);
 
+  try {
+    const { detectEvolutionSignals } = require('./sdd-hook.js');
+    const evo = detectEvolutionSignals(REPO_ROOT);
+    if (evo.shouldEvolve) {
+      console.log(`💡 [SDD EVOLVE] Detected ${evo.signalCount} active friction/correction signal(s) in memory_graph.jsonl. Consider running sdd-evolve.\n`);
+    }
+  } catch (err) {
+    // Non-blocking advisory hint
+  }
+
   if (!result.allSensorsPassed) {
     process.exit(1);
   }

@@ -14,5 +14,6 @@
 - **Antigravity Lifecycle Hooks**: Native event handlers (`SessionStart`, `PreToolUse`, `Stop`) configured in `.agents/hooks.json` and executed by the Google Antigravity runtime via JSON stdin/stdout contracts.
 - **Active Task Scope Filtering**: Spec drift validation rule where only uncompleted (`[ ]` or `[-]`) task rows in `tasks.md` authorize code modifications, preventing completed historical features from masking orphaned file edits.
 - **Knowledge Base Distillation**: Curated architectural patterns (`.specs/knowledge/patterns/`) and forbidden designs (`.specs/knowledge/anti-patterns/`) indexed and enforced across sessions.
+- **Governed Skill Evolution**: 3-tier retrospection loop (`sdd-evolve`) turning recurring `friction:`/`correction:` signals in `memory_graph.jsonl` into autonomous knowledge entries (Tier 1) and approval-gated `SKILL.md` updates or new skills (Tier 2), while keeping Tier 1 rules immutable.
 
 
