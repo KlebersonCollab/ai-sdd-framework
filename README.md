@@ -22,8 +22,8 @@
 Instead of unconstrained "prompt-and-code" execution, the framework enforces a **strict, deterministic Spec Driven Development lifecycle** governed by file-based persistent state, empirical sensor validation, and open skill standards.
 
 ```text
-0. sdd-memory ──► 1. Bootstrap ──► 2. Brainstorm ──► 3. Draft ──► 4. Spec Review ──► 5. Execution ──► 6. Review & Drift
-(Memory Recall)  (sdd-explorer)    (grill-me)     (sdd-planner)  (sdd-spec-review) (sdd-executor)    (sdd-review)
+0. sdd-memory ──► 1. Bootstrap ──► 2. Brainstorm ──► 3. Draft ──► 4. Spec Review ──► 5. Execution ──► 6. Review & Drift ──► 7. Evolve
+(Memory Recall)  (sdd-explorer)    (grill-me)     (sdd-planner)  (sdd-spec-review) (sdd-executor)    (sdd-review)        (sdd-evolve)
 ```
 
 ---
@@ -112,6 +112,7 @@ sequenceDiagram
     participant Goldfish as sdd-spec-review (Goldfish)
     participant Executor as sdd-executor
     participant Reviewer as sdd-review
+    participant Evolve as sdd-evolve
 
     User->>Memory: Start Session / Task Request
     Memory->>Memory: Rehydrate context from memory_graph.jsonl & STATE.md
@@ -144,6 +145,12 @@ sequenceDiagram
     Reviewer->>Reviewer: Run Hard Sensors & Deep Semantic Drift Report (generate-drift-report.js)
     Reviewer-->>User: Formal Verification Report [APPROVED / REQUESTS CHANGES]
     Reviewer->>Memory: Persist architectural insights to memory_graph.jsonl
+
+    opt 7. Evolve (Recurring Friction / Correction Signals >= 2)
+        Reviewer->>Evolve: Surface evolutionHint (sdd-hook Stop / run-sdd-review)
+        Evolve->>Evolve: Tier 1: Distill patterns/anti-patterns to .specs/knowledge/
+        Evolve->>User: Tier 2: Propose SKILL.md diff or new skill (Approval Gate)
+    end
 ```
 
 ---
@@ -166,6 +173,7 @@ All skills follow the **Open Agent Skills Standard** with structured YAML frontm
 | **`search`** | `discovery` | Static symbol lookup, regex search, and call-site tracing | Direct `file:///` line references |
 | **`arxiv`** | `research` | Academic paper search, abstract extraction & BibTeX generation | Paper summaries & BibTeX citations |
 | **`write-a-skill`** | `meta-skill` | Authoring new agent skills with standard structure and resources | `.agents/skills/<skill-name>/SKILL.md` |
+| **`sdd-evolve`** | `meta-skill` | Governed 3-tier retrospection & skill self-evolution from recurring friction/correction signals | `.specs/knowledge/`, `.agents/skills/*/SKILL.md` (approval-gated) |
 
 ---
 
@@ -202,16 +210,16 @@ ai-sdd-framework/
 │   ├── scripts/                        # Governance, server & sensor scripts (Zero-Dependency)
 │   │   ├── serve-dashboard.js          # Native HTTP & RFC 6455 WebSocket gateway & 360° Living Specs API
 │   │   ├── export-docs.js              # Standalone single-file HTML documentation compiler
-│   │   ├── verify-sdd-integrity.js     # SDD Canonical Integrity & Schema Sensor (with --bootstrap & DAG checks)
+│   │   ├── verify-sdd-integrity.js     # SDD Canonical Integrity, Skill Frontmatter & Schema Sensor (--bootstrap & DAG checks)
 │   │   ├── check-spec-drift.js         # Spec Drift Sensor with activeOnly task scope & glob matching
 │   │   ├── generate-drift-report.js    # Deep Semantic Drift Engine classifying discrepancies into 4 categories
 │   │   ├── run-spec-review.js          # Cold adversarial Goldfish spec review runner (bilingual PT/EN & SOP audit)
-│   │   ├── sdd-hook.js                 # Antigravity lifecycle hook runner (SessionStart, PreToolUse, Stop)
+│   │   ├── sdd-hook.js                 # Antigravity lifecycle hook runner (SessionStart, PreToolUse, Stop + evolutionHint)
 │   │   ├── compact-memory.js           # Memory graph maintenance & compaction
 │   │   ├── install-hooks.js            # Worktree-resilient dual-sensor pre-commit hook installer
 │   │   ├── auto-discover.js            # Deterministic project stack detection & codebase specs generator
 │   │   ├── create-feature.js           # Canonical feature scaffolder (plan, spec, 7-column tasks)
-│   │   └── run-sdd-review.js           # Unified Reviewer sensor gate & Verification Report compiler
+│   │   └── run-sdd-review.js           # Unified Reviewer sensor gate, evolution signal check & Verification Report compiler
 │   └── skills/                         # Specialized Agent Skills & Protocols (Open Format)
 │       ├── sdd-memory/                 # Long-term recall & graph maintenance
 │       ├── sdd-explorer/               # Codebase discovery & technical mapping
@@ -219,6 +227,7 @@ ai-sdd-framework/
 │       ├── sdd-spec-review/            # Stateless Goldfish adversarial spec review
 │       ├── sdd-executor/               # Atomic TDD implementation with sensor evidence
 │       ├── sdd-review/                 # Sensor-based empirical verification & scoring
+│       ├── sdd-evolve/                 # Governed 3-tier retrospection & skill self-evolution
 │       ├── grill-me/                   # Interactive decision tree stress-testing (Phase 0)
 │       ├── debug/                      # Root cause analysis & reproduction
 │       ├── refactor/                   # Clean-code structural improvements
@@ -228,7 +237,7 @@ ai-sdd-framework/
 ├── .specs/                             # Living Specifications (Created per project)
 │   ├── codebase/                       # Physical code architecture & stack maps (STACK, ARCHITECTURE, CONVENTIONS, CONCERNS, TECHNICAL-MAP)
 │   ├── project/                        # Product vision, roadmap, session state & ADRs (PROJECT, ROADMAP, STATE, CONTEXT, ADRs/)
-│   ├── features/                       # Active feature specifications (core-sensors-and-automation, enhanced-spec-cascade, egm-multi-harness-drift, antigravity-harness-v2)
+│   ├── features/                       # Feature specifications (antigravity-harness-v2, core-sensors-and-automation, egm-multi-harness-drift, enhanced-spec-cascade, github-one-liner-installer, living-html-docs, modular-vue-cockpit, self-evolving-skills)
 │   └── knowledge/                      # Curated patterns and anti-patterns (zero-host-pollution, antigravity-lifecycle-hooks, etc.)
 ├── docs/                               # Exported Standalone Living Documentation
 │   └── index.html                      # Single-file offline documentation (100% serverless)
@@ -238,9 +247,10 @@ ai-sdd-framework/
 │   ├── serve-dashboard.test.js         # Server & Living Docs API test suite (19 unit & integration tests)
 │   ├── export-docs.test.js             # Standalone static exporter test suite (2 tests)
 │   ├── core-sensors-automation.test.js # Sensors robustness & CLI automation test suite (8 tests)
-│   ├── installer.test.js               # One-Liner Installer & Update-Safe test suite (5 tests)
+│   ├── installer.test.js               # One-Liner Installer & Update-Safe test suite (6 tests)
 │   ├── egm-multi-harness-drift.test.js # Semantic Drift & EGM multi-harness test suite (12 tests)
-│   └── antigravity-harness-v2.test.js  # Antigravity Lifecycle Hooks, Active Drift & Sensors v2 test suite (9 tests)
+│   ├── antigravity-harness-v2.test.js  # Antigravity Lifecycle Hooks, Active Drift & Sensors v2 test suite (10 tests)
+│   └── self-evolving-skills.test.js    # Governed Self-Evolving Skills, checkSkills & evolution signals test suite (7 tests)
 ├── .cursorrules                        # Universal Cursor AI directive referencing AGENTS.md
 ├── .windsurfrules                      # Universal Windsurf AI directive referencing AGENTS.md
 ├── .clinerules                         # Universal Cline / RooCode directive referencing AGENTS.md
@@ -325,6 +335,7 @@ The agent executes the mandatory EGM lifecycle:
 2. **`sdd-spec-review`** (The Goldfish Swarm) → runs cold adversarial spec review via `node .agents/scripts/run-spec-review.js <feature-id>` (or `npm run spec-review`) to catch unstated assumptions and ambiguous metrics before code is written.
 3. **`sdd-executor`** → implements sequentially via TDD, logging sensor evidence and validating pre-commit file boundaries via `node .agents/scripts/check-spec-drift.js --working-tree`.
 4. **`sdd-review`** → executes unified audit gate via `node .agents/scripts/run-sdd-review.js <feature-id>` (or `npm run review`), verifying sensors, test immutability, and running the deep **Semantic Spec Drift Engine** (`generate-drift-report.js` / `npm run drift-report`) to ensure 0 missing features, 0 incomplete models, and 0 logic shortcuts.
+5. **`sdd-evolve`** (Governed Self-Evolving Skills, ADR 0010) → when `sdd-hook.js` (`Stop`) or `run-sdd-review.js` surfaces `evolutionHint` (`>= 2` active `friction:` or `correction:` observations in `memory_graph.jsonl`), distills reusable lessons into `.specs/knowledge/` (Tier 1) and proposes approval-gated `SKILL.md` updates or new skills (Tier 2), while keeping Tier 1 rules immutable.
 
 ---
 
@@ -370,8 +381,8 @@ Emits **`docs/index.html`** (~85 KB) with embedded CSS, client-side search, tabs
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dashboard` | Starts the native Cockpit server on port 3000 with real-time SSE live-sync |
-| `npm test` | Runs the 55-test sensor suite preceded by the SDD Canonical Integrity Sensor |
-| `npm run verify-sdd` | Fast (<50ms) sensor auditing required canonical files, ADR statuses, schemas, and DAG acyclicity |
+| `npm test` | Runs the 64-test sensor suite preceded by the SDD Canonical Integrity Sensor |
+| `npm run verify-sdd` | Fast (<50ms) sensor auditing required canonical files, ADR statuses, schemas, skills frontmatter, and DAG acyclicity |
 | `npm run check-drift` | Pre-commit Spec Drift Sensor validating working tree or staged git code against active `tasks.md` |
 | `npm run drift-report <id>` | Deep Semantic Spec Drift Engine comparing spec.md vs. code reality across 4 discrepancy categories |
 | `npm run spec-review <id>` | Stateless Goldfish adversarial spec review detecting ambiguities, BDD completeness, and SOP task limits |
