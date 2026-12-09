@@ -239,10 +239,12 @@ test('BR-6: .specs/knowledge/ contains canonical patterns and anti-patterns and 
   assert.ok(patterns.length >= 2, `Expected at least 2 patterns, found ${patterns.length}`);
   assert.ok(antiPatterns.length >= 2, `Expected at least 2 anti-patterns, found ${antiPatterns.length}`);
 
-  for (const ruleFile of ['.cursorrules', '.windsurfrules', '.clinerules']) {
-    const content = fs.readFileSync(path.join(REPO_ROOT, ruleFile), 'utf8');
-    assert.ok(content.includes('spec-review'), `${ruleFile} must reference spec-review command`);
-    assert.ok(content.includes('drift-report'), `${ruleFile} must reference drift-report command`);
+  const agentsMd = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8');
+  assert.ok(agentsMd.includes('spec-review'), 'AGENTS.md must reference spec-review command');
+  assert.ok(agentsMd.includes('drift-report'), 'AGENTS.md must reference drift-report command');
+
+  for (const legacyFile of ['CLAUDE.md', '.cursorrules', '.windsurfrules', '.clinerules']) {
+    assert.strictEqual(fs.existsSync(path.join(REPO_ROOT, legacyFile)), false, `${legacyFile} legacy shim must be removed`);
   }
 });
 

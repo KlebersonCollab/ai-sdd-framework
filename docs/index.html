@@ -934,6 +934,63 @@ The AI Agent Cockpit must empower this exact collaboration dynamic:
       <div class="card feature-card">
         <div class="card-header flex justify-between">
           <div class="flex items-center gap-2">
+            <span class="badge badge-primary">75%</span>
+            <span class="card-title">Remove Legacy Harness Shims</span>
+            <span class="card-subtitle font-mono">remove-legacy-harness-shims</span>
+          </div>
+          <span class="task-count">3/4 Tasks</span>
+        </div>
+        <div class="card-body">
+          <div class="problem-box"><strong>Problem Statement:</strong><br><div class="md-body"><p class="doc-p"><code class="inline-code">AGENTS.md</code> is now natively supported across major AI coding harnesses (including Anthropic Claude Code, Cursor, Windsurf, Cline, and Google Antigravity). Maintaining redundant root shim files (<code class="inline-code">CLAUDE.md</code>, <code class="inline-code">.cursorrules</code>, <code class="inline-code">.windsurfrules</code>, <code class="inline-code">.clinerules</code>) adds noise and maintenance overhead.</p></div></div>
+          <h4 class="section-title">Implementation Tasks (MetaGPT SOP)</h4>
+          <table class="tasks-table">
+            <thead>
+              <tr><th>Status</th><th>ID</th><th>Type</th><th>Description</th><th>Target Files</th></tr>
+            </thead>
+            <tbody>
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-01</code></td>
+        <td class="type-col"><span class="type-pill">test</span></td>
+        <td>Update harness parity test to assert AGENTS.md and absence of legacy shims</td>
+        <td class="files-col"><code>`tests/antigravity-harness-v2.test.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-02</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Delete legacy root shim files CLAUDE.md, .cursorrules, .windsurfrules, .clinerules</td>
+        <td class="files-col"><code>`CLAUDE.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-03</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Remove legacy shim filenames from root sync lists in setup.ps1 and setup.sh</td>
+        <td class="files-col"><code>`setup.ps1`, `setup.sh`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-muted">PENDING</span></td>
+        <td class="id-col"><code>TASK-04</code></td>
+        <td class="type-col"><span class="type-pill">docs</span></td>
+        <td>Remove legacy shim references from README.md and regenerate docs/index.html</td>
+        <td class="files-col"><code>`README.md`, `docs/index.html`</code></td>
+      </tr>
+    </tbody>
+          </table>
+        </div>
+      </div>
+    
+
+      <div class="card feature-card">
+        <div class="card-header flex justify-between">
+          <div class="flex items-center gap-2">
             <span class="badge badge-success">100%</span>
             <span class="card-title">Self-Evolving Skills &amp; Governed Retrospection</span>
             <span class="card-subtitle font-mono">self-evolving-skills</span>

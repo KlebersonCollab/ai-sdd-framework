@@ -122,7 +122,7 @@ else
 fi
 
 # Copiar arquivos de governança canônica na raiz
-ROOT_FILES=("AGENTS.md" "DESIGN.md" "CLAUDE.md" ".cursorrules" ".windsurfrules" ".clinerules")
+ROOT_FILES=("AGENTS.md" "DESIGN.md")
 for f in "${ROOT_FILES[@]}"; do
     if [ -f "${SRC_ROOT}/${f}" ]; then
         cp -f "${SRC_ROOT}/${f}" "${TARGET_DIR}/${f}"

@@ -107,7 +107,7 @@ try {
     }
 
     # Copiar arquivos de governança para raiz
-    $canonicalRootFiles = @("AGENTS.md", "DESIGN.md", "CLAUDE.md", ".cursorrules", ".windsurfrules", ".clinerules")
+    $canonicalRootFiles = @("AGENTS.md", "DESIGN.md")
     foreach ($file in $canonicalRootFiles) {
         $srcFile = Join-Path $sourceRoot $file
         if (Test-Path $srcFile) {

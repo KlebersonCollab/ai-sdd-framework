@@ -251,13 +251,9 @@ ai-sdd-framework/
 │   ├── egm-multi-harness-drift.test.js # Semantic Drift & EGM multi-harness test suite (12 tests)
 │   ├── antigravity-harness-v2.test.js  # Antigravity Lifecycle Hooks, Active Drift & Sensors v2 test suite (10 tests)
 │   └── self-evolving-skills.test.js    # Governed Self-Evolving Skills, checkSkills & evolution signals test suite (7 tests)
-├── .cursorrules                        # Universal Cursor AI directive referencing AGENTS.md
-├── .windsurfrules                      # Universal Windsurf AI directive referencing AGENTS.md
-├── .clinerules                         # Universal Cline / RooCode directive referencing AGENTS.md
 ├── .github/
 │   └── copilot-instructions.md         # GitHub Copilot instructions referencing AGENTS.md
 ├── AGENTS.md                           # 🏛️ Master Operating Manual & Skill Routing Matrix
-├── CLAUDE.md                           # 🤖 Universal Claude Code project directives referencing AGENTS.md
 ├── DESIGN.md                           # 🎨 Linear-inspired Design Tokens & UI Specification
 ├── setup.ps1                           # 🚀 Windows PowerShell Universal One-Liner Installer
 ├── setup.sh                            # 🚀 POSIX Bash Universal One-Liner Installer
@@ -298,7 +294,7 @@ curl -fsSL https://raw.githubusercontent.com/KlebersonCollab/ai-sdd-framework/ma
 2. Run the one-liner command above.
 3. The installer automatically:
    - Initializes Git (`git init`) if not already present.
-   - Extracts the core governance engine (`.agents/`, `AGENTS.md`, `DESIGN.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`).
+   - Extracts the core governance engine (`.agents/`, `AGENTS.md`, `DESIGN.md`, `.github/copilot-instructions.md`).
    - Runs `verify-sdd-integrity.js --bootstrap` to scaffold the canonical living specification skeleton in `.specs/`.
    - Installs pre-commit drift and integrity hooks in `.git/hooks/pre-commit`.
 4. Open your AI coding assistant (Antigravity, Cursor, Windsurf, Claude Code, Cline, Copilot) and start planning your first feature!
