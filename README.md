@@ -7,6 +7,7 @@
 [![Governance: Canonical Core](https://img.shields.io/badge/Governance-AGENTS.md%20SSOT-success.svg)](#-canonical-governance--standards)
 [![Lifecycle: Memory_First](https://img.shields.io/badge/Lifecycle-Strict_5_Phases-orange.svg)](#-the-sdd-lifecycle-protocol)
 [![Design System: Linear_Dark](https://img.shields.io/badge/Design_System-Linear_Tokens-5e6ad2.svg)](DESIGN.md)
+[![CI: SDD Harness](https://github.com/KlebersonCollab/ai-sdd-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/KlebersonCollab/ai-sdd-framework/actions/workflows/ci.yml)
 
 ---
 
@@ -211,10 +212,10 @@ ai-sdd-framework/
 │   │   ├── serve-dashboard.js          # Native HTTP & RFC 6455 WebSocket gateway & 360° Living Specs API
 │   │   ├── export-docs.js              # Standalone single-file HTML documentation compiler
 │   │   ├── verify-sdd-integrity.js     # SDD Canonical Integrity, Skill Frontmatter & Schema Sensor (--bootstrap & DAG checks)
-│   │   ├── check-spec-drift.js         # Spec Drift Sensor with activeOnly task scope & glob matching
+│   │   ├── check-spec-drift.js         # Spec Drift Sensor with activeOnly scope, glob matching & .agents/scripts/ coverage
 │   │   ├── generate-drift-report.js    # Deep Semantic Drift Engine classifying discrepancies into 4 categories
-│   │   ├── run-spec-review.js          # Cold adversarial Goldfish spec review runner (bilingual PT/EN & SOP audit)
-│   │   ├── sdd-hook.js                 # Antigravity lifecycle hook runner (SessionStart, PreToolUse, Stop + evolutionHint)
+│   │   ├── run-spec-review.js          # Cold adversarial Goldfish spec review (PT/EN ambiguity, BDD & SOP verdict reporting)
+│   │   ├── sdd-hook.js                 # Antigravity lifecycle hook runner (SessionStart, expanded Tier 1 PreToolUse, Stop + 500-line activity log)
 │   │   ├── compact-memory.js           # Memory graph maintenance & compaction
 │   │   ├── install-hooks.js            # Worktree-resilient dual-sensor pre-commit hook installer
 │   │   ├── auto-discover.js            # Deterministic project stack detection & codebase specs generator
@@ -237,7 +238,7 @@ ai-sdd-framework/
 ├── .specs/                             # Living Specifications (Created per project)
 │   ├── codebase/                       # Physical code architecture & stack maps (STACK, ARCHITECTURE, CONVENTIONS, CONCERNS, TECHNICAL-MAP)
 │   ├── project/                        # Product vision, roadmap, session state & ADRs (PROJECT, ROADMAP, STATE, CONTEXT, ADRs/)
-│   ├── features/                       # Feature specifications (antigravity-harness-v2, core-sensors-and-automation, egm-multi-harness-drift, enhanced-spec-cascade, github-one-liner-installer, living-html-docs, modular-vue-cockpit, self-evolving-skills)
+│   ├── features/                       # Feature specifications (antigravity-harness-v2, core-sensors-and-automation, egm-multi-harness-drift, enhanced-spec-cascade, github-one-liner-installer, harness-hardening-v1, live-command-center, living-html-docs, modular-vue-cockpit, remove-legacy-harness-shims, self-evolving-skills)
 │   └── knowledge/                      # Curated patterns and anti-patterns (zero-host-pollution, antigravity-lifecycle-hooks, etc.)
 ├── docs/                               # Exported Standalone Living Documentation
 │   └── index.html                      # Single-file offline documentation (100% serverless)
@@ -250,9 +251,12 @@ ai-sdd-framework/
 │   ├── installer.test.js               # One-Liner Installer & Update-Safe test suite (6 tests)
 │   ├── egm-multi-harness-drift.test.js # Semantic Drift & EGM multi-harness test suite (12 tests)
 │   ├── antigravity-harness-v2.test.js  # Antigravity Lifecycle Hooks, Active Drift & Sensors v2 test suite (10 tests)
-│   └── self-evolving-skills.test.js    # Governed Self-Evolving Skills, checkSkills & evolution signals test suite (7 tests)
+│   ├── self-evolving-skills.test.js    # Governed Self-Evolving Skills, checkSkills & evolution signals test suite (7 tests)
+│   ├── live-command-center.test.js     # Activity log rotation, /api/activity, /api/sensors/status & parseSpecMatrix (7 tests)
+│   └── harness-hardening-v1.test.js    # SOP verdict reporting, expanded Tier 1 PreToolUse, .agents/scripts/ drift & CI (6 tests)
 ├── .github/
-│   └── copilot-instructions.md         # GitHub Copilot instructions referencing AGENTS.md
+│   ├── copilot-instructions.md         # GitHub Copilot instructions referencing AGENTS.md
+│   └── workflows/ci.yml                # GitHub Actions CI building Cockpit & running integrity, tests, and drift sensors
 ├── AGENTS.md                           # 🏛️ Master Operating Manual & Skill Routing Matrix
 ├── DESIGN.md                           # 🎨 Linear-inspired Design Tokens & UI Specification
 ├── setup.ps1                           # 🚀 Windows PowerShell Universal One-Liner Installer
@@ -359,6 +363,9 @@ Open [http://localhost:3000](http://localhost:3000) to access:
   - **Two-Way Git Sync**: Live bidirectional sync with physical `.specs/features/<id>/tasks.md` via Server-Sent Events (SSE).
 - **🧠 Interactive Memory Graph**:
   - Force-directed network diagram (`vis-network`) visualizing all entities, relationships, and observations from `memory_graph.jsonl` with an interactive side inspector drawer.
+- **📡 Live Activity Feed & AI Command Center (`ActivityCenterView.vue`)**:
+  - Streams hook events (`SessionStart`, `PreToolUse` allow/deny, `Stop`) from the local gitignored `.agents/memory/activity_log.jsonl` (capped at 500 lines) via `/api/activity`.
+  - Displays live integrity and drift sensor checks via `/api/sensors/status` alongside command dispatch controls.
 - **💻 Embedded Terminal Drawer (`xterm.js`)**:
   - Openable via header badge or shortcut (`Ctrl+\`` / `Cmd+\``).
   - Connected to native PowerShell on Windows (with UTF-8 Nerd Font rendering) or Bash on POSIX.
@@ -377,7 +384,7 @@ Emits **`docs/index.html`** (~85 KB) with embedded CSS, client-side search, tabs
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dashboard` | Starts the native Cockpit server on port 3000 with real-time SSE live-sync |
-| `npm test` | Runs the 64-test sensor suite preceded by the SDD Canonical Integrity Sensor |
+| `npm test` | Runs the 77-test sensor suite (9 files) preceded by the SDD Canonical Integrity Sensor |
 | `npm run verify-sdd` | Fast (<50ms) sensor auditing required canonical files, ADR statuses, schemas, skills frontmatter, and DAG acyclicity |
 | `npm run check-drift` | Pre-commit Spec Drift Sensor validating working tree or staged git code against active `tasks.md` |
 | `npm run drift-report <id>` | Deep Semantic Spec Drift Engine comparing spec.md vs. code reality across 4 discrepancy categories |
