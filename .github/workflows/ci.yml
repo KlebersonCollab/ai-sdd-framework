@@ -17,6 +17,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Build Dashboard Cockpit
+        run: npm --prefix packages/dashboard ci && npm run build:dashboard
+
       - name: Verify SDD Canonical Integrity
         run: node .agents/scripts/verify-sdd-integrity.js
 
