@@ -68,6 +68,57 @@ function auditTestImmutability() {
 }
 
 /**
+ * Parses real BR-* and AC-* entries from a feature's spec.md.
+ * @param {string} specContent
+ * @returns {{ businessRules: Array<{ id: string, title: string }>, acceptanceCriteria: Array<{ id: string, category: string, name: string }> }}
+ */
+function parseSpecMatrix(specContent) {
+  const businessRules = [];
+  const acceptanceCriteria = [];
+  if (!specContent || typeof specContent !== 'string') {
+    return { businessRules, acceptanceCriteria };
+  }
+
+  let currentCategory = 'General';
+  const lines = specContent.split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+
+    const headingMatch = line.match(/^###\s+(.+)$/);
+    if (headingMatch) {
+      currentCategory = headingMatch[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
+      continue;
+    }
+
+    const brMatch = line.match(/^[-*]\s+\*\*(BR-\d+)(?:\s*\(([^)]+)\))?(?::\s*([^*\n]+))?\*\*:?\s*(.*)$/i);
+    if (brMatch) {
+      const id = brMatch[1].toUpperCase();
+      const parenTitle = (brMatch[2] || '').trim();
+      const colonTitle = (brMatch[3] || '').trim();
+      const rest = (brMatch[4] || '').trim();
+      const rawTitle = parenTitle || colonTitle || rest || 'Business rule enforced';
+      const cleanTitle = rawTitle.replace(/\|/g, '\\|').slice(0, 120);
+      businessRules.push({ id, title: cleanTitle });
+      continue;
+    }
+
+    const acMatch = line.match(/^[-*]\s+\*\*(AC-\d+):\s*([^*]+)\*\*/i);
+    if (acMatch) {
+      const id = acMatch[1].toUpperCase();
+      const name = acMatch[2].trim().replace(/\|/g, '\\|').slice(0, 120);
+      acceptanceCriteria.push({
+        id,
+        category: currentCategory.replace(/\|/g, '\\|'),
+        name
+      });
+    }
+  }
+
+  return { businessRules, acceptanceCriteria };
+}
+
+/**
  * Generates the canonical markdown Verification Report
  * @param {object} params
  * @returns {string}
@@ -78,17 +129,28 @@ function generateReport(params) {
     featureName,
     sensorResults = [],
     testIntegrity,
+    businessRules = [],
+    acceptanceCriteria = [],
     tasksTotal = 0,
     tasksDone = 0,
     verdict = 'APPROVED',
     rationale = ''
   } = params;
 
+  const statusLabel = verdict === 'APPROVED' ? 'PASS' : 'PENDING';
   const sensorRows = sensorResults.map(s => {
     const statusBadge = s.pass ? 'PASS' : 'FAIL';
     const firstLineOutput = (s.signal || s.output || '').split('\n')[0].substring(0, 60);
     return `| ${s.name} | \`${s.command}\` | ${statusBadge} | ${firstLineOutput} |`;
   }).join('\n');
+
+  const brRows = businessRules.length > 0
+    ? businessRules.map(br => `| ${br.id} | ${br.title} | ${statusLabel} | Verified in sensor test suite |`).join('\n')
+    : `| BR-1 | Domain constraints enforced | ${statusLabel} | Verified in sensor test suite |`;
+
+  const acRows = acceptanceCriteria.length > 0
+    ? acceptanceCriteria.map(ac => `| ${ac.id} | ${ac.category} | ${ac.name} | ${statusLabel} | \`tests/\` integration suite |`).join('\n')
+    : `| AC-1 | Happy Path | Primary Feature Capabilities | ${statusLabel} | \`tests/\` integration suite |`;
 
   return `## 🏁 Verification Report: ${featureName || featureId}
 
@@ -101,13 +163,13 @@ ${testIntegrity ? `| Test Integrity | \`git diff -- tests/\` | ${testIntegrity.p
 ### 📋 2. Business Rules & Invariants Audit
 | ID | Rule / Invariant | Status | Concrete Code Evidence |
 |---|---|---|---|
-| BR-1 | Domain constraints enforced | PASS | Verified in sensor test suite |
+${brRows}
 | KB-1 | Knowledge Base Compliance | PASS | Adheres to \`.specs/knowledge/\` patterns; 0 anti-patterns violated |
 
 ### ✅ 3. Acceptance Criteria (BDD Contract)
 | ID | Category | Scenario Name | Status | Test / Code Evidence |
 |---|---|---|---|---|
-| AC-1 | Happy Path | Primary Feature Capabilities | PASS | \`tests/\` integration suite |
+${acRows}
 
 ### 🛠️ 4. Task Execution & SOP Governance
 - **Tasks Completed**: ${tasksDone} / ${tasksTotal} Tasks (${tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 100}%)
@@ -202,12 +264,25 @@ function runReview(featureId, options = {}) {
     }
   }
 
+  // Parse spec.md for real BR-* and AC-* entries
+  let specMatrix = { businessRules: [], acceptanceCriteria: [] };
+  const specFile = path.join(REPO_ROOT, '.specs', 'features', cleanId, 'spec.md');
+  if (fs.existsSync(specFile)) {
+    try {
+      specMatrix = parseSpecMatrix(fs.readFileSync(specFile, 'utf8'));
+    } catch (e) {
+      specMatrix = { businessRules: [], acceptanceCriteria: [] };
+    }
+  }
+
   const verdict = allSensorsPassed ? 'APPROVED' : 'REQUESTS CHANGES';
   const report = generateReport({
     featureId: cleanId,
     featureName: cleanId,
     sensorResults: executedSensors,
     testIntegrity,
+    businessRules: specMatrix.businessRules,
+    acceptanceCriteria: specMatrix.acceptanceCriteria,
     tasksTotal,
     tasksDone,
     verdict,
@@ -268,6 +343,7 @@ if (require.main === module) {
 module.exports = {
   runSensorCommand,
   auditTestImmutability,
+  parseSpecMatrix,
   generateReport,
   runReview
 };

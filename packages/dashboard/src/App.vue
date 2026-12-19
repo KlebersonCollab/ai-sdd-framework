@@ -57,6 +57,14 @@
       <div v-show="activeView === 'docs'">
         <LivingDocsView ref="livingDocsRef" />
       </div>
+
+      <!-- VIEW 4: Live Activity Feed & AI Command Center -->
+      <div v-show="activeView === 'live'">
+        <ActivityCenterView
+          ref="activityCenterRef"
+          @dispatch-command="handleDispatchCommand"
+        />
+      </div>
     </main>
 
     <!-- Embedded Terminal Drawer -->
@@ -76,6 +84,7 @@ import SpecsCascade from './components/SpecsCascade.vue';
 import MemoryGraphView from './components/MemoryGraphView.vue';
 import TerminalDrawer from './components/TerminalDrawer.vue';
 import LivingDocsView from './components/LivingDocsView.vue';
+import ActivityCenterView from './components/ActivityCenterView.vue';
 
 const activeView = ref('specs');
 const features = ref([]);
@@ -84,6 +93,7 @@ const isTerminalOpen = ref(false);
 const terminalDrawerRef = ref(null);
 const memoryGraphRef = ref(null);
 const livingDocsRef = ref(null);
+const activityCenterRef = ref(null);
 const toastMessage = ref(null);
 
 let toastTimer = null;
@@ -160,6 +170,18 @@ function handleDispatchAgent(task) {
   showToast(`Tarefa ${task.id} delegada! Prompt copiado para a área de transferência.`);
 }
 
+function handleDispatchCommand(rawText) {
+  const wasOpen = isTerminalOpen.value;
+  isTerminalOpen.value = true;
+  if (wasOpen && terminalDrawerRef.value?.sendCommand) {
+    terminalDrawerRef.value.sendCommand(rawText);
+    return;
+  }
+  setTimeout(() => {
+    terminalDrawerRef.value?.sendCommand?.(rawText);
+  }, 350);
+}
+
 function initSSE() {
   try {
     eventSource = new EventSource('/api/events');
@@ -169,15 +191,21 @@ function initSSE() {
     eventSource.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
+        if (payload.type === 'activity' || payload.event === 'activity') {
+          activityCenterRef.value?.loadActivity?.();
+          return;
+        }
         if (payload.type === 'reload' || payload.event === 'reload' || payload.event === 'init') {
           loadFeatures();
           memoryGraphRef.value?.fetchMemory?.();
           livingDocsRef.value?.fetchDocs?.();
+          activityCenterRef.value?.loadActivity?.();
         }
       } catch (e) {
         loadFeatures();
         memoryGraphRef.value?.fetchMemory?.();
         livingDocsRef.value?.fetchDocs?.();
+        activityCenterRef.value?.loadActivity?.();
       }
     };
     eventSource.onerror = () => {

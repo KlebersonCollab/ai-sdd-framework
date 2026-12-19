@@ -12,12 +12,255 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const SPECS_FEATURES_DIR = path.join(REPO_ROOT, '.specs', 'features');
 const MEMORY_GRAPH_FILE = path.join(REPO_ROOT, '.agents', 'memory', 'memory_graph.jsonl');
 const DASHBOARD_DIST_DIR = path.join(REPO_ROOT, '.agents', 'dashboard', 'dist');
+const ALLOWED_ACTIVITY_EVENTS = new Set(['session', 'command', 'blocked', 'stop', 'sensor', 'prompt', 'info']);
+const ACTIVITY_LOG_MAX_LINES = 500;
+
+function getActivityLogFile(rootDir = REPO_ROOT) {
+  if (rootDir === REPO_ROOT && process.env.SDD_ACTIVITY_LOG_FILE) {
+    return process.env.SDD_ACTIVITY_LOG_FILE;
+  }
+  return path.join(rootDir, '.agents', 'memory', 'activity_log.jsonl');
+}
+
+/**
+ * Reads recent activity events ordered newest-first, skipping corrupt lines.
+ * @param {number} [limit=100]
+ * @param {string} [rootDir]
+ * @returns {Array<object>}
+ */
+function readActivityLog(limit = 100, rootDir = REPO_ROOT) {
+  const parsedLimit = Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 100;
+  const safeLimit = parsedLimit > 0 ? Math.min(parsedLimit, ACTIVITY_LOG_MAX_LINES) : 100;
+  const logFile = getActivityLogFile(rootDir);
+  if (!fs.existsSync(logFile)) return [];
+
+  try {
+    const lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+    const items = [];
+    for (let i = lines.length - 1; i >= 0 && items.length < safeLimit; i--) {
+      try {
+        const rec = JSON.parse(lines[i]);
+        if (rec && typeof rec === 'object') {
+          items.push(rec);
+        }
+      } catch (e) {
+        // Skip malformed JSONL line gracefully
+      }
+    }
+    return items;
+  } catch (err) {
+    return [];
+  }
+}
+
+/**
+ * Validates and appends an activity entry with 500-line rotation.
+ * @param {{ event: string, summary: string, decision?: string, details?: object }} entry
+ * @param {string} [rootDir]
+ * @returns {{ ok: boolean, error?: string, entry?: object }}
+ */
+function appendActivityEntry(entry, rootDir = REPO_ROOT) {
+  if (!entry || typeof entry !== 'object') {
+    return { ok: false, error: 'Payload must be a JSON object.' };
+  }
+  const event = String(entry.event || '').trim().toLowerCase();
+  if (!ALLOWED_ACTIVITY_EVENTS.has(event)) {
+    return { ok: false, error: `Invalid event. Allowed: ${Array.from(ALLOWED_ACTIVITY_EVENTS).join(', ')}` };
+  }
+  const summary = typeof entry.summary === 'string' ? entry.summary.trim() : '';
+  if (!summary || summary.length > 500) {
+    return { ok: false, error: 'Summary must be a non-empty string up to 500 characters.' };
+  }
+
+  const record = {
+    timestamp: new Date().toISOString(),
+    event,
+    decision: entry.decision ? String(entry.decision).slice(0, 32) : 'info',
+    summary
+  };
+  if (entry.details && typeof entry.details === 'object') {
+    record.details = entry.details;
+  }
+
+  const logFile = getActivityLogFile(rootDir);
+  const dir = path.dirname(logFile);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+
+  let lines = [];
+  if (fs.existsSync(logFile)) {
+    lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+  }
+  lines.push(JSON.stringify(record));
+  if (lines.length > ACTIVITY_LOG_MAX_LINES) {
+    lines = lines.slice(lines.length - ACTIVITY_LOG_MAX_LINES);
+  }
+  fs.writeFileSync(logFile, lines.join('\n') + '\n', 'utf8');
+  return { ok: true, entry: record };
+}
+
+function getAntigravityBridgeStatus() {
+  const address = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
+  const token = String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim();
+  return {
+    available: Boolean(address && token),
+    hasAddress: Boolean(address),
+    hasToken: Boolean(token)
+  };
+}
+
+/**
+ * Proxies CreateConversation to local Antigravity ConversationService.
+ * Requires ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN in environment.
+ * @param {{ prompt: string, title?: string, model?: string }} payload
+ * @returns {Promise<{ ok: boolean, status: number, conversation?: object, error?: string }>}
+ */
+function createAntigravityConversation(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return Promise.resolve({ ok: false, status: 400, error: 'Payload must be a JSON object.' });
+  }
+  const promptText = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+  if (!promptText || promptText.length > 4000) {
+    return Promise.resolve({ ok: false, status: 400, error: 'Prompt must be a non-empty string up to 4000 characters.' });
+  }
+
+  const address = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
+  const token = String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim();
+  if (!address || !token) {
+    return Promise.resolve({
+      ok: false,
+      status: 503,
+      error: 'Antigravity bridge unavailable: ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN are not set in this server environment.'
+    });
+  }
+
+  const [host, portStr] = address.split(':');
+  const port = Number(portStr) || 80;
+  const allowedModels = new Set(['flash_lite', 'flash', 'pro']);
+  const model = allowedModels.has(payload.model) ? payload.model : 'flash';
+  const bodyObj = {
+    model,
+    tags: ['cockpit'],
+    prompt: [{ text: promptText }]
+  };
+  if (typeof payload.title === 'string' && payload.title.trim()) {
+    bodyObj.title = payload.title.trim().slice(0, 120);
+  }
+  if (process.env.ANTIGRAVITY_PROJECT_ID) {
+    bodyObj.projectId = process.env.ANTIGRAVITY_PROJECT_ID;
+  }
+
+  const bodyData = JSON.stringify(bodyObj);
+  return new Promise(resolve => {
+    const req = http.request({
+      hostname: host,
+      port,
+      method: 'POST',
+      path: '/product.v1.ConversationService/CreateConversation',
+      headers: {
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+        'x-antigravity-csrf-token': token,
+        'Content-Length': Buffer.byteLength(bodyData)
+      },
+      timeout: 8000
+    }, res => {
+      let raw = '';
+      res.on('data', chunk => { raw += chunk; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          try {
+            const parsed = JSON.parse(raw || '{}');
+            resolve({ ok: true, status: 201, conversation: parsed.conversation || parsed });
+          } catch (err) {
+            resolve({ ok: true, status: 201, conversation: {} });
+          }
+          return;
+        }
+        resolve({
+          ok: false,
+          status: res.statusCode || 502,
+          error: `Antigravity API returned HTTP ${res.statusCode}: ${raw.slice(0, 200)}`
+        });
+      });
+    });
+
+    req.on('error', err => {
+      resolve({ ok: false, status: 502, error: `Failed to reach Antigravity API: ${err.message}` });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ ok: false, status: 504, error: 'Timed out waiting for Antigravity API.' });
+    });
+    req.write(bodyData);
+    req.end();
+  });
+}
+
+/**
+ * Runs non-destructive SDD integrity & working-tree spec drift sensors.
+ * @returns {{ timestamp: string, integrity: { ok: boolean, summary: string }, drift: { ok: boolean, driftingFiles: Array<string>, summary: string } }}
+ */
+function getSensorsStatus() {
+  const integrityScript = path.join(REPO_ROOT, '.agents', 'scripts', 'verify-sdd-integrity.js');
+  let integrity = { ok: false, summary: 'verify-sdd-integrity.js not found' };
+  if (fs.existsSync(integrityScript)) {
+    try {
+      const res = spawnSync(process.execPath, [integrityScript], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        timeout: 8000
+      });
+      const ok = res.status === 0;
+      const out = String((ok ? res.stdout : (res.stderr || res.stdout)) || '').trim();
+      const lines = out.split('\n').map(l => l.trim()).filter(Boolean);
+      integrity = {
+        ok,
+        summary: lines[lines.length - 1] || (ok ? 'SDD Integrity OK' : 'SDD Integrity Failed')
+      };
+    } catch (err) {
+      integrity = { ok: false, summary: err.message };
+    }
+  }
+
+  let drift = { ok: true, driftingFiles: [], summary: '0 drifting files' };
+  try {
+    const { checkSpecDrift } = require('./check-spec-drift.js');
+    const origLog = console.log;
+    const origErr = console.error;
+    let driftRes;
+    console.log = () => {};
+    console.error = () => {};
+    try {
+      driftRes = checkSpecDrift({ workingTree: true, silentFail: true });
+    } finally {
+      console.log = origLog;
+      console.error = origErr;
+    }
+    const driftingFiles = (driftRes && Array.isArray(driftRes.driftingFiles)) ? driftRes.driftingFiles : [];
+    const ok = Boolean(driftRes ? driftRes.ok : true);
+    drift = {
+      ok,
+      driftingFiles,
+      summary: ok ? '0 drifting files' : `${driftingFiles.length} drifting file(s)`
+    };
+  } catch (err) {
+    drift = { ok: false, driftingFiles: [], summary: err.message };
+  }
+
+  return {
+    timestamp: new Date().toISOString(),
+    integrity,
+    drift
+  };
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -729,8 +972,8 @@ const sseClients = new Set();
 let watchDebounceTimer = null;
 let activeWatchers = [];
 
-function notifyClients() {
-  const payload = `data: ${JSON.stringify({ type: 'reload', event: 'reload', timestamp: Date.now() })}\n\n`;
+function notifyClients(eventType = 'reload', extra = {}) {
+  const payload = `data: ${JSON.stringify({ type: eventType, event: eventType, timestamp: Date.now(), ...extra })}\n\n`;
   for (const client of sseClients) {
     try {
       client.write(payload);
@@ -748,10 +991,11 @@ function startFileWatcher() {
 
   for (const dir of dirs) {
     try {
-      const watcher = fs.watch(dir, { recursive: true }, () => {
+      const watcher = fs.watch(dir, { recursive: true }, (evt, filename) => {
+        const isActivity = filename && String(filename).replace(/\\/g, '/').endsWith('activity_log.jsonl');
         clearTimeout(watchDebounceTimer);
         watchDebounceTimer = setTimeout(() => {
-          notifyClients();
+          notifyClients(isActivity ? 'activity' : 'reload');
         }, 300);
       });
       if (watcher && typeof watcher.unref === 'function') {
@@ -980,6 +1224,9 @@ function handleTerminalUpgrade(req, socket, head) {
         try {
           if (msgStr.startsWith('{') && (msgStr.includes('"command"') || msgStr.includes('"type"'))) {
             const parsed = JSON.parse(msgStr);
+            if (parsed.type === 'resize') {
+              continue;
+            }
             if (parsed.command && shellProc.stdin) {
               const cmd = parsed.command.trim();
               shellProc.stdin.write(cmd + '\r\n');
@@ -1084,6 +1331,100 @@ function startServer(port = 3000) {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: err.message }));
       }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/activity') {
+      try {
+        const limitParam = parsedUrl.searchParams.get('limit');
+        const events = readActivityLog(limitParam ? Number(limitParam) : 100);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ events, count: events.length, timestamp: new Date().toISOString() }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/activity') {
+      let bodyStr = '';
+      req.on('data', chunk => {
+        bodyStr += chunk;
+        if (bodyStr.length > 16384) req.destroy();
+      });
+      req.on('end', () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(bodyStr || '');
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Invalid JSON payload.' }));
+          return;
+        }
+        const result = appendActivityEntry(parsed);
+        if (!result.ok) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: result.error }));
+          return;
+        }
+        notifyClients('activity', { entry: result.entry });
+        res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, entry: result.entry }));
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/sensors/status') {
+      try {
+        const status = getSensorsStatus();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(status));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/antigravity/status') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(getAntigravityBridgeStatus()));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/antigravity/conversations') {
+      let bodyStr = '';
+      req.on('data', chunk => {
+        bodyStr += chunk;
+        if (bodyStr.length > 16384) req.destroy();
+      });
+      req.on('end', async () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(bodyStr || '');
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Invalid JSON payload.' }));
+          return;
+        }
+        const result = await createAntigravityConversation(parsed);
+        if (!result.ok) {
+          res.writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: result.error }));
+          return;
+        }
+        const logRes = appendActivityEntry({
+          event: 'prompt',
+          decision: 'dispatched',
+          summary: `[Antigravity] ${String(parsed.prompt || '').trim().slice(0, 480)}`
+        });
+        if (logRes.ok) {
+          notifyClients('activity', { entry: logRes.entry });
+        }
+        res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, conversation: result.conversation }));
+      });
       return;
     }
 
@@ -1244,7 +1585,13 @@ module.exports = {
   parseProjectDocs,
   parseCodebaseDocs,
   parseRulesDocs,
-  parseKnowledgeDocs
+  parseKnowledgeDocs,
+  ALLOWED_ACTIVITY_EVENTS,
+  readActivityLog,
+  appendActivityEntry,
+  getSensorsStatus,
+  getAntigravityBridgeStatus,
+  createAntigravityConversation
 };
 
 if (require.main === module) {

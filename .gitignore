@@ -76,3 +76,4 @@ Desktop.ini
 *.user
 *.userosscache
 *.sln.docstates
+.agents/memory/activity_log.jsonl

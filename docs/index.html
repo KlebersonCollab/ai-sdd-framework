@@ -675,6 +675,102 @@ Adopting the AI-SDD Framework across existing (brownfield) and new (greenfield) 
       <div class="card feature-card">
         <div class="card-header flex justify-between">
           <div class="flex items-center gap-2">
+            <span class="badge badge-primary">88%</span>
+            <span class="card-title">Live Activity Feed &amp; AI Command Center</span>
+            <span class="card-subtitle font-mono">live-command-center</span>
+          </div>
+          <span class="task-count">7/8 Tasks</span>
+        </div>
+        <div class="card-body">
+          <div class="problem-box"><strong>Problem Statement:</strong><br><div class="md-body"><p class="doc-p">Today, AI-SDD hooks (<code class="inline-code">SessionStart</code>, <code class="inline-code">PreToolUse</code>, <code class="inline-code">Stop</code>) emit JSON silently to the harness without giving the developer a live visual timeline of what the agent is doing, what commands were run or blocked, or which files changed. Meanwhile, the Cockpit Web (<code class="inline-code">serve-dashboard.js</code> + <code class="inline-code">packages/dashboard</code>) already provides live specs, memory graph, living docs, and a WebSocket shell (<code class="inline-code">TerminalDrawer.vue</code>), but lacks:
+1. A real-time <strong>Activity Timeline</strong> streamed from lifecycle hooks (<code class="inline-code">sdd-hook.js</code>) and working-tree sensor checks.
+2. A unified <strong>Command Center</strong> to run quick SDD actions (<code class="inline-code">check-drift</code>, <code class="inline-code">verify-sdd</code>, <code class="inline-code">review</code>, <code class="inline-code">spec-review</code>) and send free-form prompts/commands directly to an active terminal session running an AI CLI (Antigravity CLI, Claude Code, Codex, or shell).
+3. Live <strong>Sensor Status Badges</strong> (SDD integrity, spec drift, test suite summary) integrated next to <code class="inline-code">tasks.md</code> progress.</p></div></div>
+          <h4 class="section-title">Implementation Tasks (MetaGPT SOP)</h4>
+          <table class="tasks-table">
+            <thead>
+              <tr><th>Status</th><th>ID</th><th>Type</th><th>Description</th><th>Target Files</th></tr>
+            </thead>
+            <tbody>
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-01</code></td>
+        <td class="type-col"><span class="type-pill">test</span></td>
+        <td>Create unit &amp; integration tests covering activity log rotation, hook logging, `/api/activity` GET/POST validation, corrupt-line resilience, and `/api/sensors/status`</td>
+        <td class="files-col"><code>`tests/live-command-center.test.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-02</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Add non-blocking bounded `appendActivityLog` helper and emit activity entries from `handleSessionStart`, `handlePreToolUse`, and `handleStop` in `sdd-hook.js`</td>
+        <td class="files-col"><code>`.agents/scripts/sdd-hook.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-03</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Add `GET /api/activity`, `POST /api/activity`, `GET /api/sensors/status`, and SSE watching for `activity_log.jsonl` in `serve-dashboard.js`</td>
+        <td class="files-col"><code>`.agents/scripts/serve-dashboard.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-04</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Create `ActivityCenterView.vue` with live filterable timeline, sensor status bar, quick SDD buttons, and free-form terminal command/prompt composer using `DESIGN.md` tokens</td>
+        <td class="files-col"><code>`packages/dashboard/src/components/ActivityCenterView.vue`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-05</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Wire `Live` navigation tab in `Navbar.vue`, expose `sendCommand` in `TerminalDrawer.vue`, and connect `ActivityCenterView` + SSE `activity` updates in `App.vue`</td>
+        <td class="files-col"><code>`packages/dashboard/src/components/Navbar.vue`, `packages/dashboard/src/components/TerminalDrawer.vue`, `packages/dashboard/src/App.vue`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-06</code></td>
+        <td class="type-col"><span class="type-pill">review</span></td>
+        <td>Rebuild dashboard dist, run unit/integration tests, run `verify-sdd-integrity.js`, and check spec drift</td>
+        <td class="files-col"><code>`tests/live-command-center.test.js`, `.agents/scripts/sdd-hook.js`, `.agents/scripts/serve-dashboard.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
+        <td class="id-col"><code>TASK-07</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Add Antigravity ConversationService bridge endpoints (`/api/antigravity/status`, `/api/antigravity/conversations`), target selector (`AI CLI`, `Shell`, `New Antigravity Chat`), 1-click CLI launchers, and PowerShell prose guard</td>
+        <td class="files-col"><code>`.agents/scripts/serve-dashboard.js`, `packages/dashboard/src/components/ActivityCenterView.vue`, `tests/live-command-center.test.js`</code></td>
+      </tr>
+    
+
+      <tr>
+        <td class="status-col"><span class="badge badge-muted">PENDING</span></td>
+        <td class="id-col"><code>TASK-08</code></td>
+        <td class="type-col"><span class="type-pill">feat</span></td>
+        <td>Parse real `BR-*` and `AC-*` entries from `spec.md` in `run-sdd-review.js` Verification Report matrix</td>
+        <td class="files-col"><code>`.agents/scripts/run-sdd-review.js`, `tests/live-command-center.test.js`</code></td>
+      </tr>
+    </tbody>
+          </table>
+        </div>
+      </div>
+    
+
+      <div class="card feature-card">
+        <div class="card-header flex justify-between">
+          <div class="flex items-center gap-2">
             <span class="badge badge-success">100%</span>
             <span class="card-title">Universal Living HTML Documentation Platform &amp; Standalone Static Exporter</span>
             <span class="card-subtitle font-mono">living-html-docs</span>
@@ -934,11 +1030,11 @@ The AI Agent Cockpit must empower this exact collaboration dynamic:
       <div class="card feature-card">
         <div class="card-header flex justify-between">
           <div class="flex items-center gap-2">
-            <span class="badge badge-primary">75%</span>
+            <span class="badge badge-success">100%</span>
             <span class="card-title">Remove Legacy Harness Shims</span>
             <span class="card-subtitle font-mono">remove-legacy-harness-shims</span>
           </div>
-          <span class="task-count">3/4 Tasks</span>
+          <span class="task-count">4/4 Tasks</span>
         </div>
         <div class="card-body">
           <div class="problem-box"><strong>Problem Statement:</strong><br><div class="md-body"><p class="doc-p"><code class="inline-code">AGENTS.md</code> is now natively supported across major AI coding harnesses (including Anthropic Claude Code, Cursor, Windsurf, Cline, and Google Antigravity). Maintaining redundant root shim files (<code class="inline-code">CLAUDE.md</code>, <code class="inline-code">.cursorrules</code>, <code class="inline-code">.windsurfrules</code>, <code class="inline-code">.clinerules</code>) adds noise and maintenance overhead.</p></div></div>
@@ -976,7 +1072,7 @@ The AI Agent Cockpit must empower this exact collaboration dynamic:
     
 
       <tr>
-        <td class="status-col"><span class="badge badge-muted">PENDING</span></td>
+        <td class="status-col"><span class="badge badge-success">DONE</span></td>
         <td class="id-col"><code>TASK-04</code></td>
         <td class="type-col"><span class="type-pill">docs</span></td>
         <td>Remove legacy shim references from README.md and regenerate docs/index.html</td>

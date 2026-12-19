@@ -48,6 +48,19 @@
       >
         🧠 Memory Graph
       </button>
+
+      <button
+        type="button"
+        @click="$emit('change-view', 'live')"
+        :class="[
+          'px-3 py-1 text-xs font-semibold rounded transition-all',
+          activeView === 'live'
+            ? 'bg-primary text-white shadow-sm'
+            : 'text-ink-muted hover:text-white hover:bg-surface-4'
+        ]"
+      >
+        ⚡ Live
+      </button>
     </div>
 
     <!-- Right Controls -->

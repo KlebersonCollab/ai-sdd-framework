@@ -450,4 +450,6 @@ onBeforeUnmount(() => {
     term.dispose();
   }
 });
+
+defineExpose({ sendCommand });
 </script>

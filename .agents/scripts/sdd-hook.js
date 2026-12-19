@@ -13,6 +13,50 @@ const fs = require('fs');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
+const ACTIVITY_LOG_MAX_LINES = 500;
+
+/**
+ * Appends a structured activity record to .agents/memory/activity_log.jsonl.
+ * Non-throwing and capped to ACTIVITY_LOG_MAX_LINES so hooks are never disrupted.
+ * @param {{ event: string, decision?: string, summary: string, details?: object }} entry
+ * @param {string} [rootDir]
+ * @returns {boolean}
+ */
+function appendActivityLog(entry, rootDir = REPO_ROOT) {
+  try {
+    if (!entry || typeof entry !== 'object') return false;
+    const memDir = path.join(rootDir, '.agents', 'memory');
+    if (!fs.existsSync(memDir)) {
+      fs.mkdirSync(memDir, { recursive: true });
+    }
+    const logFile = path.join(memDir, 'activity_log.jsonl');
+    const summaryText = String(entry.summary || '').trim().slice(0, 500);
+    if (!summaryText) return false;
+
+    const record = {
+      timestamp: entry.timestamp || new Date().toISOString(),
+      event: String(entry.event || 'info'),
+      decision: entry.decision ? String(entry.decision) : 'allow',
+      summary: summaryText
+    };
+    if (entry.details && typeof entry.details === 'object') {
+      record.details = entry.details;
+    }
+
+    let existingLines = [];
+    if (fs.existsSync(logFile)) {
+      existingLines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+    }
+    existingLines.push(JSON.stringify(record));
+    if (existingLines.length > ACTIVITY_LOG_MAX_LINES) {
+      existingLines = existingLines.slice(existingLines.length - ACTIVITY_LOG_MAX_LINES);
+    }
+    fs.writeFileSync(logFile, existingLines.join('\n') + '\n', 'utf8');
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
 
 const PROHIBITED_COMMANDS = [
   {
@@ -121,6 +165,12 @@ function handleSessionStart(payload = {}) {
     stateSnippet
   ];
 
+  appendActivityLog({
+    event: 'session',
+    decision: 'allow',
+    summary: `SessionStart rehydrated (${activeEntities.length} entities, ${kb.patterns.length} patterns)`
+  }, rootDir);
+
   return {
     injectSteps: [
       {
@@ -138,6 +188,7 @@ function handleSessionStart(payload = {}) {
  * @returns {{ decision: string, reason?: string }}
  */
 function handlePreToolUse(payload = {}) {
+  const rootDir = (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || REPO_ROOT;
   const toolCall = payload && payload.toolCall;
   if (!toolCall || typeof toolCall !== 'object') {
     return { decision: 'allow' };
@@ -150,12 +201,22 @@ function handlePreToolUse(payload = {}) {
     const cmdLine = String(args.CommandLine || args.command || '');
     for (const ruleItem of PROHIBITED_COMMANDS) {
       if (ruleItem.regex.test(cmdLine)) {
+        appendActivityLog({
+          event: 'blocked',
+          decision: 'deny',
+          summary: `Blocked: ${cmdLine}`
+        }, rootDir);
         return {
           decision: 'deny',
           reason: `🚫 [SDD HARNESS GATE] Blocked command "${cmdLine}". ${ruleItem.rule}`
         };
       }
     }
+    appendActivityLog({
+      event: 'command',
+      decision: 'allow',
+      summary: cmdLine || '(empty command)'
+    }, rootDir);
   }
 
   return { decision: 'allow' };
@@ -241,21 +302,38 @@ function handleStop(payload = {}, options = {}) {
     }
   }
 
+  const rootDir = options.rootDir || (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || REPO_ROOT;
+
   if (driftResult && !driftResult.ok && Array.isArray(driftResult.driftingFiles) && driftResult.driftingFiles.length > 0) {
+    appendActivityLog({
+      event: 'stop',
+      decision: 'continue',
+      summary: `Stop gate detected drift in: ${driftResult.driftingFiles.join(', ')}`
+    }, rootDir);
     return {
       decision: 'continue',
       reason: `⚠️ [SDD STOP GATE] Spec Drift detected in working tree for: ${driftResult.driftingFiles.join(', ')}. Declare these files in .specs/features/<id>/tasks.md or revert orphaned edits before completing the turn.`
     };
   }
 
-  const rootDir = options.rootDir || (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || REPO_ROOT;
   const evo = detectEvolutionSignals(rootDir);
   if (evo.shouldEvolve) {
+    appendActivityLog({
+      event: 'stop',
+      decision: 'allow',
+      summary: `Turn complete (${evo.signalCount} evolution signal(s) detected)`
+    }, rootDir);
     return {
       decision: 'allow',
       evolutionHint: `💡 [SDD EVOLVE] Detected ${evo.signalCount} active friction/correction signal(s) in memory_graph.jsonl. Consider running sdd-evolve to propose skill or knowledge improvements.`
     };
   }
+
+  appendActivityLog({
+    event: 'stop',
+    decision: 'allow',
+    summary: 'Turn complete — 0 drifting files'
+  }, rootDir);
 
   return { decision: 'allow' };
 }
@@ -298,6 +376,8 @@ if (require.main === module) {
 
 module.exports = {
   PROHIBITED_COMMANDS,
+  ACTIVITY_LOG_MAX_LINES,
+  appendActivityLog,
   getActiveMemorySummary,
   getKnowledgeSummary,
   detectEvolutionSignals,
