@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 // Exempt prefixes/patterns (governance, specs, configs, documentation)
 const EXEMPT_PATTERNS = [
   /^\.specs\//,
-  /^\.agents\//,
+  /^\.agents\/(?!scripts\/)/,
   /^docs\//,
   /\.md$/i,
   /\.json$/i,

@@ -78,6 +78,42 @@ const PROHIBITED_COMMANDS = [
   {
     regex: /\bgit\s+clean\s+-[a-z]*f/i,
     rule: 'Tier 1 Prohibition 2: Permanent untracked file deletion (git clean -f) is forbidden.'
+  },
+  {
+    regex: /\bgit\s+stash\b/i,
+    rule: 'Tier 1 Prohibition 2: git stash can lose uncommitted work and requires explicit user authorization.'
+  },
+  {
+    regex: /\bgit\s+rebase\b/i,
+    rule: 'Tier 1 Prohibition 2: git rebase rewrites history and requires explicit user authorization.'
+  },
+  {
+    regex: /\bgit\s+checkout\s+--\s+\.(?:\s|$)/i,
+    rule: 'Tier 1 Prohibition 2: git checkout -- . discards all uncommitted changes and requires explicit user authorization.'
+  },
+  {
+    regex: /\bgit\s+restore\s+\.(?:\s|$)/i,
+    rule: 'Tier 1 Prohibition 2: git restore . discards all uncommitted changes and requires explicit user authorization.'
+  },
+  {
+    regex: /\bgit\s+cherry-pick\b/i,
+    rule: 'Tier 1 Prohibition 2: git cherry-pick requires explicit user authorization.'
+  },
+  {
+    regex: /\bgit\s+revert\b/i,
+    rule: 'Tier 1 Prohibition 2: git revert requires explicit user authorization.'
+  },
+  {
+    regex: /\brm\s+-[a-z]*r[a-z]*f\b|\brm\s+-[a-z]*f[a-z]*r\b/i,
+    rule: 'Tier 1 Prohibition 3: Recursive forced deletion (rm -rf) requires explicit user authorization.'
+  },
+  {
+    regex: /\bRemove-Item\b(?=.*-Recurse)(?=.*-Force)/i,
+    rule: 'Tier 1 Prohibition 3: Recursive forced deletion (Remove-Item -Recurse -Force) requires explicit user authorization.'
+  },
+  {
+    regex: /(?:^|[;&|]\s*)del\s+/i,
+    rule: 'Tier 1 Prohibition 3: File deletion (del) requires explicit user authorization.'
   }
 ];
 

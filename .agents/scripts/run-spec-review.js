@@ -182,10 +182,14 @@ function formatSpecReviewReport(auditData) {
   const {
     featureId = 'feature',
     ambiguities = [],
-    completeness = { criteriaCount: 0, hasIncompleteScenarios: false, incompleteScenarios: [] }
+    completeness = { criteriaCount: 0, hasIncompleteScenarios: false, incompleteScenarios: [] },
+    tasksSop = { valid: true, issues: [], taskCount: 0 }
   } = auditData;
 
-  const statusBadge = (!completeness.hasIncompleteScenarios && ambiguities.length === 0) ? 'PASS' : 'NEEDS_REFINEMENT';
+  const sopValid = tasksSop.valid !== false;
+  const statusBadge = (!completeness.hasIncompleteScenarios && ambiguities.length === 0 && sopValid)
+    ? 'PASS'
+    : 'NEEDS_REFINEMENT';
 
   let report = `## 🐟 Goldfish Spec Review Report: ${featureId}\n\n`;
   report += `### 📊 Review Verdict: ${statusBadge}\n`;
@@ -212,12 +216,24 @@ function formatSpecReviewReport(auditData) {
     report += `- **Incomplete Scenarios Detected**: ⚠️ ${completeness.incompleteScenarios.join(', ') || 'No valid BDD scenarios found'}\n\n`;
   }
 
-  // 3. Goldfish Adjudication Guidance
+  // 3. MetaGPT SOP Tasks Audit
+  const sopIssues = Array.isArray(tasksSop.issues) ? tasksSop.issues : [];
+  report += `### 3. MetaGPT SOP Tasks Compliance (${sopIssues.length})\n`;
+  if (sopValid && sopIssues.length === 0) {
+    report += `*✅ Test-first ordering and atomic target file limits satisfied (${tasksSop.taskCount || 0} task(s)).*\n\n`;
+  } else {
+    sopIssues.forEach(issue => {
+      report += `- ⚠️ ${issue}\n`;
+    });
+    report += '\n';
+  }
+
+  // 4. Goldfish Adjudication Guidance
   report += `### ⚖️ Goldfish Adjudication Guidance\n`;
   if (statusBadge === 'PASS') {
     report += `**SPEC APPROVED FOR IMPLEMENTATION** — The design contract is concrete, deterministic, and free of hidden assumptions.\n`;
   } else {
-    report += `**REVISE SPEC BEFORE CODING** — Resolve ambiguous metrics and ensure all acceptance criteria have complete Given/When/Then blocks before dispatching the executor.\n`;
+    report += `**REVISE SPEC BEFORE CODING** — Resolve ambiguous metrics, incomplete Given/When/Then blocks, and SOP task violations before dispatching the executor.\n`;
   }
 
   return report;

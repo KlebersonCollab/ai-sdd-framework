@@ -1,0 +1,27 @@
+name: SDD Harness CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify SDD Canonical Integrity
+        run: node .agents/scripts/verify-sdd-integrity.js
+
+      - name: Run Unit and Integration Tests
+        run: npm test
+
+      - name: Check Spec Drift (Working Tree)
+        run: node .agents/scripts/check-spec-drift.js --working-tree
